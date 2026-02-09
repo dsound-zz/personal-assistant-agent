@@ -4,6 +4,7 @@ import { generateText, stepCountIs } from 'ai';
 import { getAuthorizedClient } from './config/google-auth.js';
 import { weatherTool } from './tools/weather.js';
 import { gmailTool } from './tools/gmail.js';
+import { calendarTool } from './tools/calendar.js';
 
 
 console.log('✅ Environment loaded successfully!');
@@ -12,6 +13,63 @@ console.log(`🌍 City: ${env.CITY}`);
 console.log(`🔑 OpenAI key: ${env.OPENAI_API_KEY.slice(0, 10)}...`);
 console.log(`Weather Key: ${env.WEATHER_API_KEY}`);
 
+async function morningBriefing() {
+   console.log('\n☀️ GENERATING MORNING BRIEFING\n');
+
+   const result = await generateText({
+      model: openai('gpt-4o-mini'),
+      tools: {
+         getWeather: weatherTool,
+         checkEmail: gmailTool,
+         checkCalendar: calendarTool,
+      },
+      stopWhen: stepCountIs(10),  // More steps for multiple tools
+      prompt: `Generate a comprehensive morning briefing for ${env.CITY}.
+
+Include:
+1. Current weather and what to wear
+2. Today's calendar events with timing advice
+3. Important unread emails (action items only)
+4. Top 3 priorities for the day based on all this info
+
+Be concise but actionable.`,
+   });
+
+   console.log('\n' + '='.repeat(60));
+   console.log('☀️  MORNING BRIEFING');
+   console.log('='.repeat(60));
+   console.log(result.text);
+   console.log('='.repeat(60));
+
+   // Show what tools were used
+   console.log('\n🔧 Tools Used:');
+   result.steps.forEach((step, i) => {
+      if (step.toolCalls && step.toolCalls.length > 0) {
+         step.toolCalls.forEach(call => {
+            console.log(`  - ${call.toolName}`);
+         });
+      }
+   });
+}
+
+
+
+async function testCalendarAgent() {
+   console.log('\n🤖 Testing AI Agent with Calendar Tool\n');
+
+   const result = await generateText({
+      model: openai('gpt-4o-mini'),
+      tools: {
+         checkCalendar: calendarTool,
+      },
+      stopWhen: stepCountIs(5),
+      prompt: 'What do I have on my schedule today? Highlight any conflicts or back-to-back meetings.',
+   });
+
+   console.log('\n🤖 Agent Response:');
+   console.log(result.text);
+}
+
 async function main() {
    console.log('🚀 Testing Google OAuth...\n');
    console.log('🧪 Testing Weather Tool\n');
@@ -19,11 +77,23 @@ async function main() {
    console.log('🧪 Testing Gmail Tool\n');
    console.log('🤖 Testing AI Agent with Gmail Tool\n');
    console.log('🤖 Testing AI Agent with Multiple Tools\n');
+   console.log('🚀 Testing Google OAuth...\n');
+
 
    try {
+      await morningBriefing();
+      await testCalendarAgent();
       const authClient = await getAuthorizedClient();
       console.log('\n✅ Successfully authorized!');
       console.log('You can now access Gmail and Calendar APIs');
+
+      console.log('\n🧪 Testing Calendar Tool\n');
+      const calendarResult = await calendarTool.execute!(
+         {},
+         { toolCallId: 'test-calendar', messages: [], abortSignal: undefined }
+      );
+      console.log('\n📊 Calendar Result:');
+      console.log(calendarResult);
 
       // === WEATHER TOOL TEST ===
       const weatherResult = await weatherTool.execute!(
@@ -118,12 +188,12 @@ async function main() {
             });
          }
       });
-   
 
 
-  } catch (error) {
-   console.error('❌ Error:', error);
-}
+
+   } catch (error) {
+      console.error('❌ Error:', error);
+   }
 }
 
 main();
